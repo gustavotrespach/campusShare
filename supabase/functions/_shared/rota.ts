@@ -3,9 +3,12 @@
 // este módulo nunca lança erro.
 //
 // Formato conferido na documentação oficial (giscience.github.io/openrouteservice) e no cliente
-// oficial openrouteservice-py: POST /v2/directions/driving-car com {"coordinates": [[lng, lat],
+// oficial openrouteservice-py: POST .../v2/directions/driving-car com {"coordinates": [[lng, lat],
 // [lng, lat]]} (ordem GeoJSON), chave crua no header Authorization (sem "Bearer"), distância em
 // metros em routes[0].summary.distance; rota de carro até 6.000 km no plano público.
+// Endereço: a base atual é api.heigit.org/openrouteservice. O antigo, api.openrouteservice.org, foi
+// descontinuado e responde uma página HTML ("Deprecated HeiGIT API URL") em vez de JSON (testado
+// com chave real em 07/12/2026); se isso voltar a acontecer, o JSON inválido vira "sem rota".
 
 export interface Ponto {
   lat: number;
@@ -23,7 +26,7 @@ export interface ConfigRota {
   log?: LogRota;
 }
 
-export const URL_ORS_DIRECOES = 'https://api.openrouteservice.org/v2/directions/driving-car';
+export const URL_ORS_DIRECOES = 'https://api.heigit.org/openrouteservice/v2/directions/driving-car';
 export const TIMEOUT_ROTA_MS = 8000;
 
 // Só o motivo e o status: nunca a chave nem as coordenadas

@@ -79,7 +79,7 @@ Cadastrados em GitHub → Settings → Secrets and variables → Actions → *Re
 | `OPENROUTESERVICE_API_KEY` | Chave do plano gratuito (Standard) do OpenRouteService: criar conta em `openrouteservice.org` → Dashboard → *Request a token* (ADR-010) | `supabase/functions/.env` (fora do git) | `supabase secrets set OPENROUTESERVICE_API_KEY=... --project-ref cofhvybajjzczrbojttv` (Gustavo, **antes** da release da T26) |
 
 - A chave só existe no servidor (`_shared/rota.ts`), enviada no header `Authorization` para
-  `api.openrouteservice.org`. Nunca no app, em log, commit, relatório ou mensagem: o log da rota registra
+  `api.heigit.org/openrouteservice` (o endereço antigo, `api.openrouteservice.org`, foi descontinuado). Nunca no app, em log, commit, relatório ou mensagem: o log da rota registra
   só o motivo da falha e o status HTTP.
 - Sem a chave (ou com o serviço fora), nada quebra: a sugestão responde `ROTA_INDISPONIVEL` e a carona é
   publicada sem teto (RN12).

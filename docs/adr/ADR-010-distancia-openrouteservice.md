@@ -19,13 +19,18 @@ A distância vem do **OpenRouteService** (HeiGIT), no plano gratuito, perfil `dr
 - Quem chama é o backend: o módulo `supabase/functions/_shared/rota.ts`, usado pelas Edge Functions
   `sugestao-preco` (sugestão na tela) e `publicar-carona` (recalcula no servidor antes de gravar e
   aplicar o teto). O app nunca envia a distância.
-- Requisição: `POST https://api.openrouteservice.org/v2/directions/driving-car` com
+- Requisição: `POST https://api.heigit.org/openrouteservice/v2/directions/driving-car` com
   `{"coordinates": [[lng, lat], [lng, lat]]}` e a chave crua no header `Authorization`; distância em
   metros em `routes[0].summary.distance`, arredondada para km com 2 casas.
 - Segredo: `OPENROUTESERVICE_API_KEY` (`supabase secrets set`, cadastrado pelo Gustavo).
 - Timeout de 8 s. Qualquer falha (rede, timeout, status ≠ 2xx, resposta sem rota, chave ausente)
   vira "sem distância": a sugestão responde `ROTA_INDISPONIVEL` e a carona é publicada sem
   `custo_estimado` e, portanto, sem teto (fallback, RN12). A falha nunca impede a publicação.
+
+- Endereço: a base atual da API é `api.heigit.org/openrouteservice`. O endereço antigo
+  (`api.openrouteservice.org`) foi **descontinuado**: testado com chave real em 07/12/2026, ele
+  responde uma página HTML "Deprecated HeiGIT API URL" em vez de JSON (o `rota.ts` trata isso como
+  "sem rota"). Torres → Porto Alegre pela base atual: 192.919,9 m.
 
 ## Alternativas consideradas
 - **Directions API (Google)** — exige faturamento no Google Cloud; fora do orçamento zero.

@@ -105,3 +105,15 @@ Deno.test('falha de rede: null, nunca lança', async () => {
   assertEquals(await calcularDistanciaKm(ORIGEM, DESTINO, config), null);
   assertEquals(JSON.parse(logs[0]).motivo, 'rede');
 });
+
+Deno.test('200 com corpo HTML (endereço descontinuado): null, motivo "resposta_invalida"', async () => {
+  const { config, logs } = cenario(() =>
+    new Response('<!doctype html><html><title>Deprecated HeiGIT API URL</title></html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' },
+    })
+  );
+
+  assertEquals(await calcularDistanciaKm(ORIGEM, DESTINO, config), null);
+  assertEquals(JSON.parse(logs[0]), { evento: 'rota_indisponivel', motivo: 'resposta_invalida' });
+});

@@ -2,6 +2,7 @@
 // código real de dependencias.ts, supabase-rest.ts e rota.ts.
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
 
+import { URL_ORS_DIRECOES } from '../_shared/rota.ts';
 import { fetchPorRotas, requisicaoJson, type Rota } from '../_shared/teste-fetch.ts';
 
 import { criarDependencias } from './dependencias.ts';
@@ -40,7 +41,7 @@ function cenario(trocas: Partial<Record<string, Rota>> = {}) {
       rota: {
         chave: 'chave-ors',
         fetch: buscar,
-        url: 'https://api.openrouteservice.org/v2/directions/driving-car',
+        url: URL_ORS_DIRECOES,
         timeoutMs: 30,
         log: () => {},
       },
