@@ -92,3 +92,26 @@ export async function chamarRpc(
   }
   throw new Error(`RPC ${nome} falhou: HTTP ${resposta.status} (${codigoPg ?? 'sem código'})`);
 }
+
+// Lê uma tabela pelo PostgREST como service_role (ignora a RLS: o filtro de dono vai na consulta).
+// `consulta` é o caminho depois de /rest/v1/, ex.: "veiculo?select=consumo_kml&id_veiculo=eq.<id>".
+export async function consultarTabela(config: ConfigSupabase, consulta: string): Promise<unknown> {
+  const buscar = config.fetch ?? fetch;
+  const resposta = await buscar(`${config.url}/rest/v1/${consulta}`, {
+    headers: {
+      apikey: config.chaveServico,
+      Authorization: `Bearer ${config.chaveServico}`,
+      Accept: 'application/json',
+    },
+  });
+  const corpo = await lerJson(resposta);
+  if (!resposta.ok) {
+    const codigo = ehRegistro(corpo) ? texto(corpo.code) : null;
+    throw new Error(
+      `Consulta a ${consulta.split('?')[0]} falhou: HTTP ${resposta.status} (${
+        codigo ?? 'sem código'
+      })`,
+    );
+  }
+  return corpo;
+}
