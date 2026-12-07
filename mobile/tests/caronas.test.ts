@@ -105,49 +105,73 @@ beforeEach(() => {
   mockFetch.mockReset();
 });
 
-describe('publicarCarona', () => {
-  it('chama a RPC com os parâmetros do contrato, custo em reais e sem id_motorista', async () => {
+// Resposta de Edge Function: o supabase-js lê o content-type para decidir como ler o corpo
+function respostaFuncao(status: number, corpo: unknown) {
+  const base = resposta(status, corpo);
+  return {
+    ...base,
+    headers: {
+      get: (nome: string) =>
+        nome.toLowerCase() === 'content-type' ? 'application/json' : base.headers.get(nome),
+    },
+  };
+}
+
+function erroDaFuncao(status: number, code: string, message: string) {
+  return respostaFuncao(status, { error: { code, message, details: {} } });
+}
+
+describe('publicarCarona (Edge Function publicar-carona, T26)', () => {
+  it('chama a publicar-carona com o contrato, custo em reais e sem motorista nem distância', async () => {
     const caronas = await logado();
-    mockFetch.mockResolvedValue(resposta(200, ID_CARONA));
+    mockFetch.mockResolvedValue(respostaFuncao(201, { data: { id_carona: ID_CARONA } }));
 
     await expect(caronas.publicarCarona(NOVA_CARONA)).resolves.toBe(ID_CARONA);
 
     const { url, metodo, corpo } = chamada();
     expect(metodo).toBe('POST');
-    expect(url).toContain('/rest/v1/rpc/publicar_carona');
+    expect(url).toBe('http://127.0.0.1:54321/functions/v1/publicar-carona');
     expect(corpo).toEqual({
-      p_id_veiculo: 'f1000000-0000-0000-0000-000000000001',
-      p_origem: 'Rodoviária de Torres - RS',
-      p_origem_lat: -29.3385,
-      p_origem_lng: -49.7355,
-      p_destino: 'ULBRA Torres - RS',
-      p_destino_lat: -29.329,
-      p_destino_lng: -49.7365,
-      p_data_hora_partida: '2026-10-21T02:30:00.000Z',
-      p_vagas_ofertadas: 3,
-      p_custo_total: 24.5,
-      p_tolerancia_min: 10,
-      p_somente_mulheres: false,
+      id_veiculo: 'f1000000-0000-0000-0000-000000000001',
+      origem: 'Rodoviária de Torres - RS',
+      origem_lat: -29.3385,
+      origem_lng: -49.7355,
+      destino: 'ULBRA Torres - RS',
+      destino_lat: -29.329,
+      destino_lng: -49.7365,
+      data_hora_partida: '2026-10-21T02:30:00.000Z',
+      vagas_ofertadas: 3,
+      custo_total: 24.5,
+      tolerancia_min: 10,
+      somente_mulheres: false,
     });
+    // O motorista vem do JWT e a distância é calculada no servidor
     expect(corpo).not.toHaveProperty('id_motorista');
-    expect(corpo).not.toHaveProperty('p_id_motorista');
+    expect(corpo).not.toHaveProperty('distancia_km');
   });
 
   it.each([
-    ['VAGAS_ACIMA_DO_LIMITE', 'PT422', 'Este veículo comporta no máximo 4 vagas para passageiros.'],
-    ['PARTIDA_NO_PASSADO', 'PT400', 'Escolha uma data e hora de partida no futuro.'],
-    ['SEM_VEICULO', 'PT422', 'Cadastre um veículo antes de oferecer uma carona.'],
-  ])('%s chega com a frase do hint', async (codigo, errcode, hint) => {
+    [422, 'VAGAS_ACIMA_DO_LIMITE', 'Este veículo comporta no máximo 4 vagas para passageiros.'],
+    [400, 'PARTIDA_NO_PASSADO', 'Escolha uma data e hora de partida no futuro.'],
+    [422, 'SEM_VEICULO', 'Cadastre um veículo antes de oferecer uma carona.'],
+    [422, 'PRECO_ACIMA_DO_TETO', 'O valor máximo para esta viagem é R$ 48,00.'],
+  ])('HTTP %i %s chega com a frase do backend', async (status, codigo, frase) => {
     const caronas = await logado();
-    const status = Number(errcode.slice(2));
-    mockFetch.mockResolvedValue(
-      resposta(status, { code: errcode, details: null, hint, message: codigo }),
-    );
+    mockFetch.mockResolvedValue(erroDaFuncao(status, codigo, frase));
 
     await expect(caronas.publicarCarona(NOVA_CARONA)).rejects.toMatchObject({
       status,
       code: codigo,
-      message: hint,
+      message: frase,
+    });
+  });
+
+  it('resposta fora do contrato (sem id_carona) vira erro inesperado', async () => {
+    const caronas = await logado();
+    mockFetch.mockResolvedValue(respostaFuncao(201, { data: {} }));
+
+    await expect(caronas.publicarCarona(NOVA_CARONA)).rejects.toMatchObject({
+      code: 'ERRO_INESPERADO',
     });
   });
 });

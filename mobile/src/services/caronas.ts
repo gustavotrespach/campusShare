@@ -4,7 +4,8 @@ import { ordenarMinhasCaronas } from '@/utils/cancelamento';
 import { paraIsoUtc } from '@/utils/data-hora';
 import { arredondarCoordenada, type Local } from '@/utils/pontos';
 
-import { AppError, normalizarErro } from './erros';
+import { AppError, CODIGO_ERRO_INESPERADO, normalizarErro } from './erros';
+import { invocarFuncao } from './funcoes';
 import { obterSupabase } from './supabase';
 
 type Funcoes = Database['public']['Functions'];
@@ -67,36 +68,49 @@ export interface FiltrosBusca {
   pagina?: number;
 }
 
+const RESPOSTA_INESPERADA = new AppError(
+  500,
+  CODIGO_ERRO_INESPERADO,
+  'Algo deu errado. Tente novamente em instantes.',
+);
+
 const CARONA_NAO_ENCONTRADA = new AppError(
   404,
   'CARONA_NAO_ENCONTRADA',
   'Carona não encontrada ou não está mais disponível.',
 );
 
-// Parâmetros montados campo a campo: nada além do contrato da RPC chega ao banco.
+// Publica pela Edge Function publicar-carona (T26): o motorista vem do JWT, a distância é calculada
+// no servidor (OpenRouteService) e o teto (RN10) é aplicado pela publicar_carona. Corpo montado
+// campo a campo: nada além do contrato chega ao backend. Os erros chegam com o código e a frase do
+// backend (ex.: PRECO_ACIMA_DO_TETO com "O valor máximo para esta viagem é R$ 48,00.").
 export async function publicarCarona(carona: NovaCarona): Promise<string> {
-  try {
-    const { data, error } = await obterSupabase().rpc('publicar_carona', {
-      p_id_veiculo: carona.idVeiculo,
-      p_origem: carona.origem.descricao.trim(),
-      p_origem_lat: arredondarCoordenada(carona.origem.latitude),
-      p_origem_lng: arredondarCoordenada(carona.origem.longitude),
-      p_destino: carona.destino.descricao.trim(),
-      p_destino_lat: arredondarCoordenada(carona.destino.latitude),
-      p_destino_lng: arredondarCoordenada(carona.destino.longitude),
-      p_data_hora_partida: paraIsoUtc(carona.partida),
-      p_vagas_ofertadas: carona.vagas,
-      p_custo_total: centavosParaReais(carona.custoTotalCentavos),
-      p_tolerancia_min: carona.toleranciaMin,
-      p_somente_mulheres: carona.somenteMulheres,
-    });
-    if (error) {
-      throw error;
-    }
-    return data;
-  } catch (erro) {
-    throw normalizarErro(erro);
+  const resposta = await invocarFuncao<unknown>('publicar-carona', {
+    method: 'POST',
+    body: {
+      id_veiculo: carona.idVeiculo,
+      origem: carona.origem.descricao.trim(),
+      origem_lat: arredondarCoordenada(carona.origem.latitude),
+      origem_lng: arredondarCoordenada(carona.origem.longitude),
+      destino: carona.destino.descricao.trim(),
+      destino_lat: arredondarCoordenada(carona.destino.latitude),
+      destino_lng: arredondarCoordenada(carona.destino.longitude),
+      data_hora_partida: paraIsoUtc(carona.partida),
+      vagas_ofertadas: carona.vagas,
+      custo_total: centavosParaReais(carona.custoTotalCentavos),
+      tolerancia_min: carona.toleranciaMin,
+      somente_mulheres: carona.somenteMulheres,
+    },
+  });
+  // Resposta 201: { data: { id_carona } }
+  const dados =
+    typeof resposta === 'object' && resposta !== null && 'data' in resposta ? resposta.data : null;
+  const idCarona =
+    typeof dados === 'object' && dados !== null && 'id_carona' in dados ? dados.id_carona : null;
+  if (typeof idCarona !== 'string' || idCarona.length === 0) {
+    throw RESPOSTA_INESPERADA;
   }
+  return idCarona;
 }
 
 // RN08, RN14 e RN18 são aplicadas pela buscar_caronas; o app só mostra o que vier.
