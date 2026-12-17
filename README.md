@@ -103,9 +103,9 @@ E-mails enviados pelo Auth local (confirmação de cadastro) aparecem no Mailpit
 
 | Variável | Onde | Descrição |
 |---|---|---|
-| `GOOGLE_MAPS_API_KEY` | Edge Functions | Directions API (distância da rota) |
-| `MP_ACCESS_TOKEN` | Edge Functions | Mercado Pago (sandbox) |
-| `MP_WEBHOOK_SECRET` | Edge Functions | Validação da assinatura do webhook |
+| `OPENROUTESERVICE_API_KEY` | Edge Functions | OpenRouteService: distância da rota de carro para o custo estimado e o teto (T26, ADR-010) |
+| `MERCADO_PAGO_ACCESS_TOKEN` | Edge Functions | Mercado Pago (sandbox) |
+| `MERCADO_PAGO_WEBHOOK_SECRET` | Edge Functions | Validação da assinatura do webhook |
 | `EXPO_ACCESS_TOKEN` | Edge Functions | Envio de push pela Expo (opcional) |
 | `EXPO_PUBLIC_SUPABASE_URL` | mobile | URL do projeto Supabase |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | mobile | Chave pública (anon/publishable) — a proteção vem da RLS |

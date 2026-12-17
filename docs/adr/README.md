@@ -10,9 +10,10 @@ Cada ADR explica o **porquê** de uma escolha técnica. Numeração incremental;
 | [004](ADR-004-monolito-modular-rest.md) | Monólito modular exposto como API REST | Substituído por 009 |
 | [005](ADR-005-regras-de-negocio-no-servidor.md) | Regras de negócio só no servidor | Aceito |
 | [006](ADR-006-pix-sandbox-mercado-pago.md) | Pix via Mercado Pago em sandbox no MVP | Aceito |
-| [007](ADR-007-teto-de-preco.md) | Teto de preço pelo custo de combustível | Aceito |
+| [007](ADR-007-teto-de-preco.md) | Teto de preço pelo custo de combustível | Aceito (distância pelo ORS desde o 010) |
 | [008](ADR-008-reserva-pendente-webhook.md) | Reserva PENDENTE até o webhook de pagamento | Aceito |
 | [009](ADR-009-backend-supabase.md) | Backend direto no Supabase (sem Node.js/Express) | Aceito |
+| [010](ADR-010-distancia-openrouteservice.md) | Distância pelo OpenRouteService (no lugar da Directions API) | Aceito; complementa 007 |
 
 ## Modelo
 

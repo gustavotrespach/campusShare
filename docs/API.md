@@ -7,7 +7,7 @@ Não existe API REST própria (ADR-009). O app fala com o Supabase pelo `@supaba
 | **Auth** | `supabase.auth.*` | Cadastro, login, sessão, reenvio de confirmação |
 | **Tabela** | `supabase.from('veiculo').select()` | Leitura/escrita simples do próprio usuário, limitada pela RLS |
 | **RPC** | `supabase.rpc('publicar_carona', {...})` | Regras de negócio transacionais (funções SQL) |
-| **Edge Function** | `supabase.functions.invoke('reservar-vaga', { body })` | Integrações com segredo (Pix, Directions, push) e webhook |
+| **Edge Function** | `supabase.functions.invoke('reservar-vaga', { body })` | Integrações com segredo (Pix, distância da rota, push) e webhook |
 
 - Base URL: `http://localhost:54321` (dev) · `https://<ref>.supabase.co` (demo).
 - Autenticação: o supabase-js envia o JWT da sessão automaticamente. Tudo exige usuário logado, exceto o marcado com 🔓.
@@ -157,36 +157,54 @@ await supabase.from('veiculo').insert({
 | RPC | `buscar_caronas(p_lat, p_lng, p_raio_km = 10, p_somente_mulheres = false, p_data = null, p_pagina = 1)` | Caronas ABERTA, com vaga e futuras, por proximidade da origem e horário (RN08); páginas de 20; com a nota do motorista desde a T43 |
 | RPC | `detalhar_carona(p_id_carona)` | Uma carona: motorista (nome), veículo com placa, vagas, valor por passageiro, tolerância |
 | Tabela | `carona` — `select` | Leitura das próprias caronas publicadas (RLS) |
-| RPC | `publicar_carona(...)` → `uuid` | Sprint 2: publica com `custo_total` digitado (RN04–RN06); único caminho de criação (o app não tem INSERT em `carona`) |
-| Edge Function | `sugestao-preco` | Sprint 3: `distancia_km` e `custo_estimado` |
-| Edge Function | `publicar-carona` | Sprint 3: recalcula `custo_estimado` e aplica o teto (RN10); passa a ser o único caminho de publicação |
+| Edge Function | `publicar-carona` | Único caminho de publicação desde a T26: motorista do JWT, distância recalculada no servidor (OpenRouteService) e teto (RN10) pela `publicar_carona` |
+| Edge Function | `sugestao-preco` | Distância da rota e custo estimado para a tela (RN09, T26); não grava nada |
+| Função SQL | `publicar_carona(...)` → `uuid` | Só `service_role` (a Edge Function): RN04–RN06, grava `distancia_km`/`custo_estimado`, teto; o app não tem INSERT em `carona` nem EXECUTE nesta função |
 | RPC | `cancelar_carona(p_id_carona)` → `integer` | Só o motorista, antes da partida; cancela as reservas ativas (T28). A notificação aos passageiros (US06) vem com o módulo de notificações |
 | RPC | `concluir_carona(p_id_carona)` → `integer` | Só o motorista, entre a partida e 1 dia depois (T30; contrato em "avaliacoes") |
 
+**Publicar (T17; pela Edge Function desde a T26).** O app publica pela Edge Function `publicar-carona`
+(`verify_jwt = true`): o motorista é o usuário do JWT validado (nunca um campo do corpo) e a distância é
+recalculada no servidor pelo OpenRouteService (ADR-010); o app nunca envia a distância.
+
 ```ts
-// publicar (Sprint 2: rpc; Sprint 3: functions.invoke('publicar-carona', { body }))
-const { data: idCarona } = await supabase.rpc('publicar_carona', {
-  p_id_veiculo: 'uuid',
-  p_origem: 'Av. Beira Mar, 100 — Arroio do Sal', p_origem_lat: -29.55, p_origem_lng: -49.89,
-  p_destino: 'ULBRA Torres', p_destino_lat: -29.33, p_destino_lng: -49.73,
-  p_data_hora_partida: '2026-10-05T10:30:00Z', p_vagas_ofertadas: 3,
-  p_custo_total: 24.0, p_tolerancia_min: 10, p_somente_mulheres: false,
+const { data } = await supabase.functions.invoke('publicar-carona', {
+  body: {
+    id_veiculo: 'uuid',
+    origem: 'Av. Beira Mar, 100 — Arroio do Sal', origem_lat: -29.55, origem_lng: -49.89,
+    destino: 'ULBRA Torres', destino_lat: -29.33, destino_lng: -49.73,
+    data_hora_partida: '2026-10-05T10:30:00Z', vagas_ofertadas: 3,
+    custo_total: 24.0, tolerancia_min: 10, somente_mulheres: false,
+  },
 });
+// 201 { data: { id_carona } }
 ```
 
-`publicar_carona(p_id_veiculo uuid, p_origem text, p_origem_lat numeric, p_origem_lng numeric, p_destino text, p_destino_lat numeric, p_destino_lng numeric, p_data_hora_partida timestamptz, p_vagas_ofertadas int, p_custo_total numeric, p_tolerancia_min int, p_somente_mulheres boolean default false) returns uuid`
+- Corpo validado com Zod só nos tipos (`id_veiculo` uuid, `data_hora_partida` ISO 8601 com fuso, vagas e
+  tolerância inteiros, `somente_mulheres` opcional; campo a mais → 400 `PAYLOAD_INVALIDO`). As faixas e as
+  regras ficam na função SQL, que responde com o código e a frase de cada campo (tabela abaixo).
+- Os erros da função SQL chegam no formato das Edge Functions, com o status do `errcode`:
+  `{ "error": { "code": "PRECO_ACIMA_DO_TETO", "message": "O valor máximo para esta viagem é R$ 48,00.", "details": {} } }`.
+- Sem JWT → 401 `NAO_AUTENTICADO`. Rota indisponível (ORS fora, timeout, cota, sem rota ou sem chave) não
+  é erro: a carona é publicada sem `distancia_km`, sem `custo_estimado` e sem teto (fallback, RN12).
 
-- O motorista é sempre o usuário da sessão (`auth.uid()`), nunca um parâmetro.
+`publicar_carona(p_id_motorista uuid, p_id_veiculo uuid, p_origem text, p_origem_lat numeric, p_origem_lng numeric, p_destino text, p_destino_lat numeric, p_destino_lng numeric, p_data_hora_partida timestamptz, p_vagas_ofertadas int, p_custo_total numeric, p_tolerancia_min int, p_somente_mulheres boolean default false, p_distancia_km numeric default null) returns uuid` (T26; a assinatura antiga, com o motorista pelo `auth.uid()`, foi removida)
+
+- `EXECUTE` só para `service_role`: quem chama é a Edge Function, passando o motorista do JWT validado
+  (como o passageiro na `reservar_vaga`). `public`, `anon` e `authenticated` não executam.
 - `p_vagas_ofertadas`: vagas oferecidas a passageiros. A carona nasce `ABERTA` com `vagas_ofertadas = vagas_disponiveis` (RN11).
-- `p_custo_total` em **reais** com até 2 casas (o app converte de centavos na fronteira). Sem teto na Sprint 2 (RN12): `custo_estimado` e `distancia_km` ficam nulos.
+- `p_custo_total` em **reais** com até 2 casas (o app converte de centavos na fronteira).
+- `p_distancia_km`: a da rota, calculada pela Edge Function; gravada com 2 casas. Com ela e com o
+  `consumo_kml` do veículo, `custo_estimado = calcular_custo_estimado(...)` é gravado e vale o teto:
+  `p_custo_total > custo_estimado` → 422 `PRECO_ACIMA_DO_TETO`. Sem distância ou sem consumo,
+  `custo_estimado` fica nulo e não há teto (RN12).
 - `p_data_hora_partida` em UTC (ISO 8601). `origem` e `destino` são gravados com `trim`.
-- Vagas e tolerância são inteiros: um valor fracionário (ex.: `2.5`) é recusado pelo PostgREST antes da função, com `22P02`.
 
 Erros (validados nesta ordem; a frase para o usuário vem no `hint`):
 
 | HTTP | `message` (código) | `hint` | Quando |
 |---|---|---|---|
-| 401 | `NAO_AUTENTICADO` | Sua sessão expirou. Entre novamente. | Sem usuário na sessão |
+| 401 | `NAO_AUTENTICADO` | Sua sessão expirou. Entre novamente. | Sem motorista (`p_id_motorista` nulo) |
 | 422 | `SEM_VEICULO` | Cadastre um veículo antes de oferecer uma carona. | Usuário sem nenhum veículo (RN04) |
 | 404 | `VEICULO_NAO_ENCONTRADO` | Veículo não encontrado. Escolha um dos seus veículos. | Veículo inexistente ou de outro motorista (mesma resposta) |
 | 400 | `DADOS_INVALIDOS` | Ofereça pelo menos 1 vaga. | `p_vagas_ofertadas` < 1 |
@@ -194,8 +212,33 @@ Erros (validados nesta ordem; a frase para o usuário vem no `hint`):
 | 400 | `DADOS_INVALIDOS` | Informe a data e a hora de partida. | Partida ausente |
 | 400 | `PARTIDA_NO_PASSADO` | Escolha uma data e hora de partida no futuro. | Partida ≤ agora (RN06) |
 | 400 | `DADOS_INVALIDOS` | Frase específica do campo | Origem/destino vazio ou com mais de 200 caracteres; coordenada fora da faixa; custo ≤ 0, com mais de 2 casas ou acima do limite da coluna; tolerância fora de 0 a 30 (US07) |
+| 400 | `DADOS_INVALIDOS` | A distância da viagem é inválida. | `p_distancia_km` ≤ 0 ou acima de 6.000 km (limite do ORS para carro) |
+| 422 | `PRECO_ACIMA_DO_TETO` | O valor máximo para esta viagem é R$ X,XX. | `p_custo_total` acima do `custo_estimado` (RN10) |
 
-Sprint 3 (Edge Function `publicar-carona`): `422 PRECO_ACIMA_DO_TETO` (RN10).
+`calcular_custo_estimado(p_id_veiculo uuid, p_distancia_km numeric) returns numeric` (T26, só
+`service_role`): RN09, `round((p_distancia_km ÷ consumo_kml) × preco_litro, 2)` com o preço do litro mais
+recente de `parametro_custo` (mesma ordem da `reservar_vaga`). Nulo sem distância, sem `consumo_kml`, com
+veículo inexistente, sem preço do litro ou quando o valor arredonda para R$ 0,00.
+
+**Sugestão de preço (T26).** `POST /functions/v1/sugestao-preco` (`verify_jwt = true`), para a tela
+"Oferecer carona" mostrar a distância e o valor máximo antes de publicar. Não grava nada; o teto que vale é
+o da publicação.
+
+```ts
+const { data } = await supabase.functions.invoke('sugestao-preco', {
+  body: { id_veiculo: 'uuid', origem_lat: -29.55, origem_lng: -49.89, destino_lat: -29.33, destino_lng: -49.73 },
+});
+// 200 { data: { distancia_km: 31.42, custo_estimado: 15.81, motivo: null } }
+```
+
+| `motivo` | `distancia_km` | `custo_estimado` | Quando |
+|---|---|---|---|
+| `null` | número | número | Rota e consumo disponíveis |
+| `"SEM_CONSUMO"` | número ou nulo | nulo | O veículo não tem `consumo_kml` cadastrado |
+| `"ROTA_INDISPONIVEL"` | nulo | nulo | O OpenRouteService não devolveu a rota (rede, timeout, cota, sem rota ou sem chave) |
+
+Erros: 401 `NAO_AUTENTICADO` (sem JWT); 404 `VEICULO_NAO_ENCONTRADO` (veículo inexistente ou de outro
+usuário, a mesma resposta); 400 `PAYLOAD_INVALIDO` (corpo fora do contrato, coordenadas fora da faixa).
 
 **Buscar e detalhar (T18).** As duas RPCs são `SECURITY DEFINER` e devolvem só colunas públicas (sem telefone, e-mail nem `id_motorista`); o app não lê `carona` de outros motoristas direto na tabela.
 

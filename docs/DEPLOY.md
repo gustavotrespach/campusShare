@@ -36,7 +36,7 @@ O link de artefato do EAS expira (o do APK de 18/10 deixou de funcionar em 01/11
 | Onde | Nomes | Observação |
 |---|---|---|
 | EAS, ambiente `preview` | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Públicas por natureza (vão no app); o acesso é limitado pela RLS |
-| Supabase secrets (Edge Functions) | `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET` | `SUPABASE_*` são injetadas pelo próprio Supabase |
+| Supabase secrets (Edge Functions) | `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET`, `OPENROUTESERVICE_API_KEY` (T26: cadastrar antes da release) | `SUPABASE_*` são injetadas pelo próprio Supabase |
 | GitHub Actions secrets | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_ID` | Usadas pelo Deploy e pelo Manter ativo |
 | Supabase Auth (SMTP) | chave do Resend | Enviada por `supabase config push`, fora do GitHub |
 

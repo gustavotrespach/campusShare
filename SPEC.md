@@ -53,10 +53,10 @@ Permitir que alunos da mesma instituição ofereçam e encontrem caronas com seg
 - RN08 — A carona some da busca quando está `LOTADA`, `CANCELADA`, `CONCLUIDA` ou com horário já passado.
 
 **Preço e rateio**
-- RN09 — Custo estimado: `custo_estimado = (distancia_km ÷ consumo_kml) × preco_litro`. Distância pela Directions API; consumo do VEICULO; preço do litro em `PARAMETRO_CUSTO`.
+- RN09 — Custo estimado: `custo_estimado = (distancia_km ÷ consumo_kml) × preco_litro`, com 2 casas. Distância da rota de carro pelo **OpenRouteService** (ADR-010), calculada no servidor (Edge Functions `sugestao-preco` e `publicar-carona`); consumo do VEICULO; preço do litro mais recente em `PARAMETRO_CUSTO`. Sem distância (rota indisponível) ou sem `consumo_kml` no veículo, não há custo estimado (fallback: ver RN12).
 - RN10 — **Teto:** `custo_total` definido pelo motorista pode ser menor ou igual a `custo_estimado`, **nunca maior**. Mantém o produto como divisão de despesas, não transporte remunerado.
 - RN11 — Rateio: `valor_individual = custo_total ÷ n_ocupantes`, calculado **no backend** (função SQL `reservar_vaga`) e gravado na RESERVA. `n_ocupantes = vagas oferecidas + 1`: o motorista também entra na divisão do custo, e o número é fixado na publicação, para o valor por passageiro não mudar conforme outros reservam (decisão do Gustavo, 16/10).
-- RN12 — Precificação por etapas: na Sprint 2 o motorista digita `custo_total` (sem teto, pois ainda não há `custo_estimado`); o teto entra na Sprint 3 junto com a sugestão.
+- RN12 — Precificação por etapas: na Sprint 2 o motorista digita `custo_total` (sem teto, pois ainda não há `custo_estimado`); o teto entra na T26 junto com a sugestão. **Fallback:** quando não há `custo_estimado` (rota indisponível ou veículo sem consumo), a carona é publicada com o valor digitado, sem teto.
 - RN13 — Taxa: `taxa_plataforma = valor × percentual_taxa`; `valor_repassado = valor − taxa_plataforma`. Ambos gravados em PAGAMENTO.
 
 **Reserva e pagamento**
@@ -87,7 +87,8 @@ Permitir que alunos da mesma instituição ofereçam e encontrem caronas com seg
 - Motorista cancela com reservas confirmadas → todos notificados; reembolso fica registrado como pendente (sandbox).
 - Link de confirmação de e-mail expirado → usuário pode pedir reenvio (`auth.resend`).
 - Aluno com e-mail de outro domínio → cadastro recusado com mensagem explicando o motivo.
-- Directions API indisponível → motorista pode publicar informando o valor, sem sugestão (fallback da Sprint 2).
+- OpenRouteService indisponível (rede, timeout, cota ou sem rota) → motorista publica informando o valor, sem sugestão e sem teto (fallback, RN12).
+- Valor acima do custo estimado → publicação recusada com `PRECO_ACIMA_DO_TETO` e o valor máximo na mensagem ("O valor máximo para esta viagem é R$ 48,00.").
 - Carona com horário passado e ainda `ABERTA` → não aparece na busca e não aceita reservas.
 
 ## Rastreabilidade
@@ -96,8 +97,8 @@ Permitir que alunos da mesma instituição ofereçam e encontrem caronas com seg
 |---|---|---|---|
 | US01 | auth | Supabase Auth | USUARIO |
 | US02 | auth + e-mail | Supabase Auth + hook `validar_dominio_institucional` + trigger `criar_perfil_usuario` | USUARIO, INSTITUICAO |
-| US03 | caronas | RPC `publicar_carona` | CARONA, VEICULO |
+| US03 | caronas | Edge Function `publicar-carona` → função `publicar_carona` (T26) | CARONA, VEICULO, PARAMETRO_CUSTO |
 | US04 | reservas + pagamentos | Edge Function `reservar-vaga` + RPC `reservar_vaga` + webhook | CARONA, RESERVA, PAGAMENTO |
 | US05 | caronas | RPC `buscar_caronas` | CARONA, USUARIO |
 | US06 | notificacoes | Triggers em `reserva` e `avaliacao` + RPCs `marcar_notificacoes_lidas` e `contar_notificacoes_nao_lidas` (push: Database Webhook + Edge Function `enviar-push`, futuro) | NOTIFICACAO, RESERVA, AVALIACAO |
-| US07 | caronas | RPC `publicar_carona` | CARONA |
+| US07 | caronas | Edge Function `publicar-carona` → função `publicar_carona` | CARONA |

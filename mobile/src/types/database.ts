@@ -237,6 +237,9 @@ isOneToOne: false
               "cor": string,"data_hora_partida": string,"destino": string,"destino_lat": number,"destino_lng": number,"distancia_km": number,"foto_motorista": string,"id_carona": string,"media_motorista": number,"modelo": string,"nome_motorista": string,"origem": string,"origem_lat": number,"origem_lng": number,"somente_mulheres": boolean,"tolerancia_min": number,"total_avaliacoes_motorista": number,"vagas_disponiveis": number,"valor_por_passageiro": number
             }[]
                            },
+"calcular_custo_estimado":
+{ Args: { "p_distancia_km": number,"p_id_veiculo": string }; Returns: number
+                           },
 "caminho_foto_perfil":
 { Args: { "p_foto_atualizada_em": string,"p_id_usuario": string }; Returns: string
                            },
@@ -304,7 +307,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: string
                            },
 "publicar_carona":
-{ Args: { "p_custo_total": number,"p_data_hora_partida": string,"p_destino": string,"p_destino_lat": number,"p_destino_lng": number,"p_id_veiculo": string,"p_origem": string,"p_origem_lat": number,"p_origem_lng": number,"p_somente_mulheres"?: boolean,"p_tolerancia_min": number,"p_vagas_ofertadas": number }; Returns: string
+{ Args: { "p_custo_total": number,"p_data_hora_partida": string,"p_destino": string,"p_destino_lat": number,"p_destino_lng": number,"p_distancia_km"?: number,"p_id_motorista": string,"p_id_veiculo": string,"p_origem": string,"p_origem_lat": number,"p_origem_lng": number,"p_somente_mulheres"?: boolean,"p_tolerancia_min": number,"p_vagas_ofertadas": number }; Returns: string
                            },
 "registrar_cobranca":
 { Args: { "p_id_externo": string,"p_id_pagamento": string }; Returns: undefined
