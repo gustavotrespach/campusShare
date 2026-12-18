@@ -14,6 +14,8 @@ import { OpcaoInterruptor } from '@/components/OpcaoInterruptor';
 import { SeletorDataHora } from '@/components/SeletorDataHora';
 import { SeletorLocal } from '@/components/SeletorLocal';
 import { SeletorOpcoes, type Opcao } from '@/components/SeletorOpcoes';
+import { SugestaoPreco } from '@/components/SugestaoPreco';
+import { useSugestaoPreco } from '@/hooks/use-sugestao-preco';
 import { publicarCarona } from '@/services/caronas';
 import { normalizarErro } from '@/services/erros';
 import { listarMeusVeiculos, type Veiculo } from '@/services/veiculos';
@@ -21,6 +23,7 @@ import { tema } from '@/tema';
 import { partidaSugerida } from '@/utils/data-hora';
 import { lerReais } from '@/utils/dinheiro';
 import { campoDoErroDePublicacao } from '@/utils/erros-carona';
+import { ajudaDoCusto, textoDoValor } from '@/utils/sugestao-preco';
 import { pontoPorId, type Local } from '@/utils/pontos';
 import {
   temErros,
@@ -37,9 +40,6 @@ type Veiculos =
 const ID_ORIGEM_PADRAO = 'centro-torres';
 const ID_DESTINO_PADRAO = 'ulbra-torres';
 const VAGAS_PADRAO = 3;
-// O valor por passageiro não aparece aqui: quem calcula é o backend (ADR-005)
-const AJUDA_CUSTO =
-  'O valor é dividido entre você e os passageiros. O valor por passageiro aparece no detalhe da carona depois de publicar.';
 const TOLERANCIAS = [0, 5, 10, 15, 20, 30];
 const OPCOES_TOLERANCIA: Opcao<number>[] = TOLERANCIAS.map((minutos) => ({
   valor: minutos,
@@ -78,7 +78,13 @@ export default function TelaPublicarCarona() {
   const [destino, setDestino] = useState<Local | null>(localDoPonto(ID_DESTINO_PADRAO));
   const [partida, setPartida] = useState<Date>(partidaSugerida());
   const [vagas, setVagas] = useState(VAGAS_PADRAO);
-  const [custoTotal, setCustoTotal] = useState('');
+  // O texto do campo e se ele veio da sugestão (T26): a sugestão só preenche o campo vazio ou o
+  // valor que ela mesma colocou; o que o motorista digitou nunca é sobrescrito
+  const [valor, setValor] = useState<{ texto: string; daSugestao: boolean }>({
+    texto: '',
+    daSugestao: false,
+  });
+  const custoTotal = valor.texto;
   const [tolerancia, setTolerancia] = useState(10);
   const [somenteMulheres, setSomenteMulheres] = useState(false);
   const [errosCampo, setErrosCampo] = useState<ErrosDeCampo<CamposPublicacao>>({});
@@ -116,6 +122,25 @@ export default function TelaPublicarCarona() {
   const opcoesVagas = opcoesDeVagas(veiculo);
   // Ao trocar para um carro menor, as vagas escolhidas descem para o máximo dele
   const vagasEfetivas = Math.min(vagas, opcoesVagas.length);
+
+  // Distância e custo estimado do backend (T26). O app só informa o máximo; quem aplica o teto é a
+  // publicar_carona (ADR-007, ADR-005)
+  const sugestao = useSugestaoPreco(
+    { idVeiculo, consumoKml: veiculo?.consumo_kml ?? null, origem, destino },
+    (recebida) => {
+      const centavos = recebida.custoEstimadoCentavos;
+      if (centavos === null) {
+        return;
+      }
+      setValor((atual) =>
+        atual.texto.trim() === '' || atual.daSugestao
+          ? { texto: textoDoValor(centavos), daSugestao: true }
+          : atual,
+      );
+    },
+  );
+  const maximoCentavos =
+    sugestao.tipo === 'pronta' ? sugestao.sugestao.custoEstimadoCentavos : null;
 
   const aoPublicar = async () => {
     const erros = validarPublicacao({ idVeiculo, origem, destino, partida, custoTotal });
@@ -252,12 +277,22 @@ export default function TelaPublicarCarona() {
             aoMudar={setVagas}
             erro={errosCampo.vagas}
           />
+          <SugestaoPreco
+            estado={sugestao}
+            valorJaUsado={maximoCentavos !== null && lerReais(custoTotal) === maximoCentavos}
+            aoUsar={(centavos) => setValor({ texto: textoDoValor(centavos), daSugestao: true })}
+            aoCadastrarConsumo={() => {
+              if (idVeiculo) {
+                router.push({ pathname: '/veiculos/[id]', params: { id: idVeiculo } });
+              }
+            }}
+          />
           <CampoTexto
             rotulo="Custo total da viagem (R$)"
             icone="cash-outline"
-            ajuda={AJUDA_CUSTO}
+            ajuda={ajudaDoCusto(maximoCentavos)}
             value={custoTotal}
-            onChangeText={setCustoTotal}
+            onChangeText={(texto) => setValor({ texto, daSugestao: false })}
             erro={errosCampo.custo_total}
             keyboardType="decimal-pad"
             placeholder="Ex.: 24,00"

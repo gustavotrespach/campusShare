@@ -7,6 +7,8 @@ const CAMPO_POR_CODIGO: Record<string, CamposPublicacao> = {
   VEICULO_NAO_ENCONTRADO: 'veiculo',
   VAGAS_ACIMA_DO_LIMITE: 'vagas',
   PARTIDA_NO_PASSADO: 'partida',
+  // T26: a frase do backend ("O valor máximo para esta viagem é R$ X,XX.") vai embaixo do valor
+  PRECO_ACIMA_DO_TETO: 'custo_total',
 };
 
 export function campoDoErroDePublicacao(codigo: string): CamposPublicacao | null {
