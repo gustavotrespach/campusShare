@@ -10,6 +10,7 @@ App de caronas universitárias para Android e iOS. Só alunos com e-mail institu
 - Cadastro restrito ao domínio `@rede.ulbra.br`, com confirmação por e-mail
 - Login com Supabase Auth (sessão JWT)
 - Cadastro de veículo e publicação de carona com horário exato de partida
+- Sugestão de preço pela distância da rota (OpenRouteService) e o consumo do carro, com teto: o valor nunca passa do custo estimado
 - Busca de caronas por proximidade, com filtro "somente mulheres"
 - Reserva de vaga com cálculo automático do rateio
 - Pagamento via Pix (sandbox Mercado Pago)

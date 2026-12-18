@@ -220,7 +220,10 @@ Erros (validados nesta ordem; a frase para o usuário vem no `hint`):
 recente de `parametro_custo` (mesma ordem da `reservar_vaga`). Nulo sem distância, sem `consumo_kml`, com
 veículo inexistente, sem preço do litro ou quando o valor arredonda para R$ 0,00.
 
-**Sugestão de preço (T26).** `POST /functions/v1/sugestao-preco` (`verify_jwt = true`), para a tela
+**Sugestão de preço (T26).** `POST /functions/v1/sugestao-preco` (`verify_jwt = true`), usada pela tela
+"Oferecer carona" pelo service `sugerirPreco` (`mobile/src/services/sugestao-preco.ts`), que devolve o custo
+em centavos; o hook da tela consulta 500 ms depois da última mudança de veículo, origem, destino ou consumo
+e descarta respostas de combinações antigas. Para a tela
 "Oferecer carona" mostrar a distância e o valor máximo antes de publicar. Não grava nada; o teto que vale é
 o da publicação.
 

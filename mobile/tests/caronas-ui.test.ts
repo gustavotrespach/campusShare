@@ -62,6 +62,8 @@ describe('campoDoErroDePublicacao', () => {
     ['PARTIDA_NO_PASSADO', 'partida'],
     ['SEM_VEICULO', 'veiculo'],
     ['VEICULO_NAO_ENCONTRADO', 'veiculo'],
+    // T26: a frase do teto vai embaixo do campo de valor
+    ['PRECO_ACIMA_DO_TETO', 'custo_total'],
   ])('%s aparece no campo %s', (codigo, campo) => {
     expect(campoDoErroDePublicacao(codigo)).toBe(campo);
   });

@@ -87,8 +87,9 @@ Permitir que alunos da mesma instituição ofereçam e encontrem caronas com seg
 - Motorista cancela com reservas confirmadas → todos notificados; reembolso fica registrado como pendente (sandbox).
 - Link de confirmação de e-mail expirado → usuário pode pedir reenvio (`auth.resend`).
 - Aluno com e-mail de outro domínio → cadastro recusado com mensagem explicando o motivo.
-- OpenRouteService indisponível (rede, timeout, cota ou sem rota) → motorista publica informando o valor, sem sugestão e sem teto (fallback, RN12).
-- Valor acima do custo estimado → publicação recusada com `PRECO_ACIMA_DO_TETO` e o valor máximo na mensagem ("O valor máximo para esta viagem é R$ 48,00.").
+- OpenRouteService indisponível (rede, timeout, cota ou sem rota) → motorista publica informando o valor, sem sugestão e sem teto (fallback, RN12). A tela "Oferecer carona" avisa: "Não foi possível calcular a rota agora. Você pode publicar com o valor que achar justo."
+- Veículo sem consumo (km/l) cadastrado → sem custo estimado e sem teto; a tela mostra a distância e pede o consumo ("Cadastre o consumo do carro (km/l) para ver a sugestão e o valor máximo."), com o caminho para o cadastro do veículo.
+- Valor acima do custo estimado → publicação recusada com `PRECO_ACIMA_DO_TETO` e o valor máximo na mensagem ("O valor máximo para esta viagem é R$ 48,00."), mostrada embaixo do campo do valor. Antes de publicar, a tela já mostra o máximo e preenche o custo estimado (o app só informa; o teto é do backend).
 - Carona com horário passado e ainda `ABERTA` → não aparece na busca e não aceita reservas.
 
 ## Rastreabilidade
