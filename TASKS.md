@@ -185,13 +185,15 @@ Aceite: passageiro vê valor, paga pelo Pix sandbox e vê a reserva confirmada s
 ## Sprint 3 — Sugestão de preço, notificações e avaliações
 
 ### T26 — Distância, sugestão de preço e teto (RN09, RN10)
-Status: em andamento · Responsável: Gustavo Trespach · Depende de: T17
+Status: feito · Responsável: Gustavo Trespach · Depende de: T17
 Partes: **backend** (Fase 42, branch `feature/T26-sugestao-preco`) e **tela** "Oferecer carona" com a sugestão e o teto (Fase 43). A release para a `main` sai depois da Fase 43, junto com a tela.
 Nota (25/11): decisão do Gustavo: a T26 ficou fora da entrega final de 26/11.
 Decisão (Gustavo, 07/12): a distância vem do **OpenRouteService** (plano gratuito, rota de carro), não da Directions API do Google (exige faturamento). Registrada no ADR-010, com uma nota no ADR-007. Segredo `OPENROUTESERVICE_API_KEY` (cadastrado pelo Gustavo).
 Descrição: Edge Function `sugestao-preco` (OpenRouteService) retorna `distancia_km` e `custo_estimado`; Edge Function `publicar-carona` recalcula a distância no servidor e chama `publicar_carona`, que aplica o teto e passa a ser executável só pela `service_role`.
 Aceite: `custo_total > custo_estimado` → 422 `PRECO_ACIMA_DO_TETO`; fallback sem sugestão (e sem teto) se o OpenRouteService falhar ou o veículo não tiver consumo.
 Nota (07/12, parte backend — Fase 42): migration `20261207230710_sugestao_preco_teto` (`calcular_custo_estimado` e a nova `publicar_carona` com `p_id_motorista` e `p_distancia_km`, só `service_role`, assinatura antiga removida); `_shared/rota.ts` (ORS, timeout de 8 s, falha → null); Edge Functions `sugestao-preco` e `publicar-carona` (`verify_jwt = true`); o app publica pela Edge Function (tela sem mudança). pgTAP `08` adaptado (37 → 40) e `21_sugestao_preco_teto` (22), 665 no total; `deno test` 88 (19 novos); Jest 531. Faltam a tela (Fase 43), o segredo no remoto e a release.
+Nota (17/12, parte da tela — Fase 43): `services/sugestao-preco.ts` (`sugerirPreco`, custo em centavos), hook `use-sugestao-preco` (500 ms, descarta respostas antigas, pede de novo quando o consumo do carro muda) e componente `SugestaoPreco` em "Oferecer carona": distância e custo com "Usar R$ X", preenchimento do campo vazio, "Máximo para esta viagem" na ajuda, avisos de sem consumo (com o caminho para o veículo) e de sem rota; `PRECO_ACIMA_DO_TETO` embaixo do campo do valor. O app não valida o teto (backend). 23 testes novos, 554 no total.
+**Release pendente**, nesta ordem: (1) o Gustavo cadastra `OPENROUTESERVICE_API_KEY` no remoto; (2) release `develop` → `main` (o Deploy aplica a `20261207230710_sugestao_preco_teto` e publica as Edge Functions novas); (3) EAS Update logo depois. Entre (2) e (3), o app em produção não publica carona: ele ainda chama a RPC `publicar_carona` antiga, que a migration remove.
 ### T27 — Mapa na publicação e no detalhe
 Status: adiada (pós-AP2) · Depende de: T26
 Aceite: motorista escolhe origem/destino no mapa; detalhe mostra a rota.
