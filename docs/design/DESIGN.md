@@ -691,9 +691,29 @@ de seção (`subtitulo`) ✚:
 3. **"Quando"** ✚: "Partida" — valor "domingo, 18/10/2026 às 12:30 (horário de Brasília)"
    (`corpoForte`), botões secundários "Mudar data" (`calendar-outline`) e "Mudar hora"
    (`time-outline`) lado a lado no Android; seletor nativo no iOS.
-4. **"Vagas e valor"** ✚: chips "Vagas para passageiros" (1 a N); campo "Custo total da viagem
-   (R$)" (`cash-outline`, placeholder "Ex.: 24,00", `keyboardType="decimal-pad"`, com a ajuda que a
-   tela já mostra); chips "Tolerância de espera" (`5 min`, `10 min`…).
+4. **"Vagas e valor"** ✚: chips "Vagas para passageiros" (1 a N); **sugestão de preço** (T26, abaixo);
+   campo "Custo total da viagem (R$)" (`cash-outline`, placeholder "Ex.: 24,00",
+   `keyboardType="decimal-pad"`); chips "Tolerância de espera" (`5 min`, `10 min`…).
+   - **Sugestão de preço** ✚ (T26, componente `SugestaoPreco`), logo acima do campo do valor. Pedida à
+     Edge Function `sugestao-preco` 500 ms depois de mudar o veículo, a origem, o destino ou o consumo do
+     carro (resposta de uma combinação antiga é descartada). Nunca trava a tela nem o "Publicar":
+     - calculando: "Calculando a distância…" (`legenda` `textoSecundario`);
+     - com custo: caixa `primariaClara`, raio 12, padding 12: `navigate-outline` 18 `primaria` +
+       "Distância: 192,9 km · Custo estimado: R$ 89,90" (`apoio` `texto`, numérico; leitor de tela:
+       "Distância 192,9 quilômetros, custo estimado 89 reais e 90 centavos") e, quando o campo ainda não
+       tem esse valor, o botão `texto` `arrow-down-outline` "Usar R$ 89,90" (altura mínima 44);
+     - sem consumo: "Distância: 2,0 km" (`legenda`, se houver) + Aviso `info` "Cadastre o consumo do carro
+       (km/l) para ver a sugestão e o valor máximo." com a ação "Cadastrar o consumo" (tela 13 do veículo
+       escolhido);
+     - sem rota ou falha (rede, timeout, veículo não encontrado): Aviso `info` "Não foi possível calcular a
+       rota agora. Você pode publicar com o valor que achar justo." (RN12).
+   - O valor sugerido **preenche o campo** quando ele está vazio ou ainda tem o valor que a própria
+     sugestão pôs; o que o motorista digitou nunca é sobrescrito (aí só aparece "Usar R$ X").
+   - Ajuda do campo: "Máximo para esta viagem: R$ 89,90." (só com custo estimado) + "O valor é dividido
+     entre você e os passageiros; o valor por passageiro aparece no detalhe da carona depois de publicar."
+     O app **não** bloqueia acima do máximo: o teto é do backend (ADR-007). A recusa
+     (`PRECO_ACIMA_DO_TETO`, "O valor máximo para esta viagem é R$ 89,90.") aparece **embaixo do campo**,
+     no lugar da ajuda.
 5. **Linha com Switch** "Somente mulheres", ajuda "Só passageiras poderão ver e reservar.",
    ícone `female-outline`.
 6. Aviso de erro geral.
