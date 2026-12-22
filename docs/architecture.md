@@ -42,7 +42,7 @@ flowchart LR
     APP -- HTTPS + JWT --> REST
     APP -- HTTPS + JWT --> EF
 
-    EF -- Directions API --> GMAPS[Google Maps]
+    EF -- rota de carro --> ORS[OpenRouteService]
     APP -- Maps SDK --> GMAPS
     EF -- cobrança Pix --> MP[Mercado Pago]
     MP -- webhook --> EF
@@ -115,9 +115,9 @@ valor_repassado  = valor − taxa_plataforma
 ```
 
 - `n_ocupantes = vagas oferecidas + 1` (motorista incluso), fixado na publicação (RN11).
-- `distancia_km`: Directions API (Edge Function). `consumo_kml`: cadastro do veículo (motorização só sugere o valor inicial). `preco_litro` e `percentual_taxa`: PARAMETRO_CUSTO.
+- `distancia_km`: rota de carro pelo OpenRouteService, calculada nas Edge Functions `sugestao-preco` e `publicar-carona` (ADR-010). `consumo_kml`: cadastro do veículo (motorização só sugere o valor inicial). `preco_litro` e `percentual_taxa`: PARAMETRO_CUSTO.
 - Rateio, taxa e repasse são calculados nas funções SQL; o teto é aplicado na publicação (ADR-007).
-- Etapas: Sprint 2 com valor digitado (função SQL `publicar_carona` chamada pelo app); Sprint 3 com sugestão automática e teto (Edge Function `publicar-carona` calcula a distância e chama a função SQL).
+- Etapas: Sprint 2 com valor digitado (função SQL `publicar_carona` chamada pelo app); desde a T26, a Edge Function `publicar-carona` calcula a distância, chama a função SQL com a `service_role` e o teto vale (sem distância ou consumo, publica sem teto).
 
 ## Ambientes
 

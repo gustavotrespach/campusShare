@@ -1,9 +1,12 @@
 -- T17 — publicar_carona: caminho feliz, RN04 a RN06, faixas de US03/US07 com códigos do domínio
 -- (nunca 23xxx), somente_mulheres, acesso (anon, INSERT direto) e configuração de segurança.
+-- T26: a função passou a receber o motorista (do JWT validado na Edge Function publicar-carona) e
+-- a distância, e só a service_role a executa; os casos são os mesmos, chamados como a Edge Function.
+-- O teto (RN10) e o custo estimado estão em 21_sugestao_preco_teto.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(37);
+select plan(40);
 
 -- ------------------------------------------------------------
 -- Dados de teste (como postgres)
@@ -29,7 +32,8 @@ values
    'Gol', 'BBB1B11', 'Branco', 5);
 
 -- Chamada com valores válidos por padrão; cada teste troca só o que interessa. SECURITY INVOKER:
--- quem chama publicar_carona é o papel do teste, com o JWT simulado.
+-- quem chama publicar_carona é o papel do teste. O motorista é o parâmetro (vem do JWT na Edge
+-- Function), por padrão A.
 create function public.teste_publicar(
   p_id_veiculo uuid default 'a1000000-0000-0000-0000-000000000001',
   p_origem text default 'Centro, Torres',
@@ -42,16 +46,19 @@ create function public.teste_publicar(
   p_vagas_ofertadas int default 3,
   p_custo_total numeric default 24.00,
   p_tolerancia_min int default 10,
-  p_somente_mulheres boolean default false
+  p_somente_mulheres boolean default false,
+  p_id_motorista uuid default 'a0000000-0000-0000-0000-00000000000a',
+  p_distancia_km numeric default null
 ) returns uuid
 language sql
 as $$
   select public.publicar_carona(
-    p_id_veiculo, p_origem, p_origem_lat, p_origem_lng, p_destino, p_destino_lat, p_destino_lng,
-    p_data_hora_partida, p_vagas_ofertadas, p_custo_total, p_tolerancia_min, p_somente_mulheres
+    p_id_motorista, p_id_veiculo, p_origem, p_origem_lat, p_origem_lng, p_destino, p_destino_lat,
+    p_destino_lng, p_data_hora_partida, p_vagas_ofertadas, p_custo_total, p_tolerancia_min,
+    p_somente_mulheres, p_distancia_km
   );
 $$;
-grant execute on function public.teste_publicar to authenticated, anon;
+grant execute on function public.teste_publicar to service_role, authenticated, anon;
 
 -- Devolve "message | hint" do erro, para conferir a frase que o app mostra
 create function pg_temp.erro_ao_publicar(p_vagas int)
@@ -76,9 +83,15 @@ $$;
 
 select has_function(
   'public', 'publicar_carona',
+  array['uuid', 'uuid', 'text', 'numeric', 'numeric', 'text', 'numeric', 'numeric',
+        'timestamp with time zone', 'integer', 'numeric', 'integer', 'boolean', 'numeric'],
+  'publicar_carona existe com a assinatura nova (motorista primeiro, distância no fim)'
+);
+select hasnt_function(
+  'public', 'publicar_carona',
   array['uuid', 'text', 'numeric', 'numeric', 'text', 'numeric', 'numeric',
         'timestamp with time zone', 'integer', 'numeric', 'integer', 'boolean'],
-  'publicar_carona existe com a assinatura esperada'
+  'a assinatura antiga (motorista pelo auth.uid()) não existe mais'
 );
 select is_definer('public', 'publicar_carona', 'publicar_carona é SECURITY DEFINER');
 select ok(
@@ -89,30 +102,33 @@ select ok(
 select ok(
   not has_function_privilege(
     'anon',
-    'public.publicar_carona(uuid, text, numeric, numeric, text, numeric, numeric, timestamptz, int, numeric, int, boolean)',
+    'public.publicar_carona(uuid, uuid, text, numeric, numeric, text, numeric, numeric, timestamptz, int, numeric, int, boolean, numeric)',
     'execute'
   ),
   'anon não tem EXECUTE em publicar_carona'
 );
 select ok(
   has_function_privilege(
-    'authenticated',
-    'public.publicar_carona(uuid, text, numeric, numeric, text, numeric, numeric, timestamptz, int, numeric, int, boolean)',
+    'service_role',
+    'public.publicar_carona(uuid, uuid, text, numeric, numeric, text, numeric, numeric, timestamptz, int, numeric, int, boolean, numeric)',
     'execute'
   ),
-  'authenticated tem EXECUTE em publicar_carona'
+  'service_role tem EXECUTE em publicar_carona (a Edge Function publicar-carona)'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'public.publicar_carona(uuid, uuid, text, numeric, numeric, text, numeric, numeric, timestamptz, int, numeric, int, boolean, numeric)',
+    'execute'
+  ),
+  'authenticated não tem mais EXECUTE em publicar_carona (o app publica pela Edge Function)'
 );
 
 -- ------------------------------------------------------------
--- Como o motorista A (authenticated)
+-- Como a Edge Function (service_role), publicando para o motorista A
 -- ------------------------------------------------------------
 
-set local role authenticated;
-select set_config(
-  'request.jwt.claims',
-  '{"sub": "a0000000-0000-0000-0000-00000000000a", "role": "authenticated"}',
-  true
-);
+set local role service_role;
 
 -- Caminho feliz
 select isnt(
@@ -124,11 +140,11 @@ select results_eq(
   $$select status::text, id_motorista, vagas_ofertadas::int, vagas_disponiveis::int,
       custo_estimado is null, distancia_km is null, origem::text, destino::text,
       custo_total, tolerancia_min::int, somente_mulheres
-    from public.carona$$,
+    from public.carona where id_motorista = 'a0000000-0000-0000-0000-00000000000a'$$,
   $$values ('ABERTA', 'a0000000-0000-0000-0000-00000000000a'::uuid, 3, 3, true, true,
       'Centro, Torres', 'ULBRA Torres', 24.00::numeric, 10, false)$$,
-  'carona ABERTA do usuário da sessão, vagas_ofertadas = vagas_disponiveis, sem custo_estimado '
-    || 'e distancia_km, textos com trim; o motorista a lê pela RLS'
+  'carona ABERTA do motorista passado, vagas_ofertadas = vagas_disponiveis, sem distância nem '
+    || 'custo_estimado (sem teto), textos com trim'
 );
 
 -- RN05: veículo de 5 lugares oferece até 4 vagas
@@ -230,7 +246,13 @@ select is(
   'somente_mulheres = true é gravado'
 );
 
--- Escrita direta continua bloqueada
+-- Escrita direta continua bloqueada para o app
+set local role authenticated;
+select set_config(
+  'request.jwt.claims',
+  '{"sub": "a0000000-0000-0000-0000-00000000000a", "role": "authenticated"}',
+  true
+);
 select throws_ok(
   $$insert into public.carona (
       id_motorista, id_veiculo, origem, origem_lat, origem_lng, destino, destino_lat,
@@ -242,24 +264,27 @@ select throws_ok(
   '42501', null, 'INSERT direto em carona como authenticated é recusado'
 );
 
--- Sessão sem usuário (JWT sem sub)
-select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
+-- O app (authenticated) não chama mais a função direto
 select throws_ok(
   $$select public.teste_publicar()$$,
-  'PT401', 'NAO_AUTENTICADO', 'sem auth.uid() é recusado'
+  '42501', null, 'authenticated não executa publicar_carona'
 );
 
--- ------------------------------------------------------------
--- Como C, sem veículo (RN04)
--- ------------------------------------------------------------
-
-select set_config(
-  'request.jwt.claims',
-  '{"sub": "c0000000-0000-0000-0000-00000000000c", "role": "authenticated"}',
-  true
-);
+-- Sem motorista (a Edge Function não conseguiu o usuário do JWT)
+set local role service_role;
 select throws_ok(
-  $$select public.teste_publicar(p_id_veiculo => 'b1000000-0000-0000-0000-000000000001')$$,
+  $$select public.teste_publicar(p_id_motorista => null)$$,
+  'PT401', 'NAO_AUTENTICADO', 'sem motorista é recusado'
+);
+
+-- ------------------------------------------------------------
+-- Para C, sem veículo (RN04)
+-- ------------------------------------------------------------
+
+select throws_ok(
+  $$select public.teste_publicar(
+      p_id_motorista => 'c0000000-0000-0000-0000-00000000000c',
+      p_id_veiculo => 'b1000000-0000-0000-0000-000000000001')$$,
   'PT422', 'SEM_VEICULO', 'usuário sem veículo não publica (RN04), mesmo citando um veículo alheio'
 );
 
@@ -275,15 +300,10 @@ select throws_ok(
 );
 
 -- ------------------------------------------------------------
--- Mensagens e efeitos (como postgres, com o JWT de A para auth.uid())
+-- Mensagens e efeitos (como postgres; o motorista padrão é A)
 -- ------------------------------------------------------------
 
 reset role;
-select set_config(
-  'request.jwt.claims',
-  '{"sub": "a0000000-0000-0000-0000-00000000000a", "role": "authenticated"}',
-  true
-);
 
 select is(
   pg_temp.erro_ao_publicar(5),

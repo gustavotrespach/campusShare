@@ -22,3 +22,8 @@ Implantação por etapas: Sprint 2 com valor digitado (sem teto); Sprint 3 com s
 - Positivo: mantém o produto como divisão de despesas.
 - Positivo: preço do litro ajustável sem mudar código.
 - Negativo: depende da Directions API (custo e cota); é preciso fallback se ela falhar.
+
+## Nota (2026-12-07)
+A fonte da distância mudou: em vez da Directions API do Google (exige faturamento no Google Cloud),
+a distância vem do **OpenRouteService**, no plano gratuito. Ver [ADR-010](ADR-010-distancia-openrouteservice.md).
+A fórmula, o teto e o fallback sem distância continuam como decidido aqui.

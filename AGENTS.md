@@ -40,7 +40,7 @@ Documentos de referência:
 | Integrações e webhook | Supabase Edge Functions (Deno + TypeScript) |
 | Rotinas agendadas | pg_cron |
 | Build do app | Expo EAS Build (instalação direta, sem lojas) |
-| Terceiros | Google Maps (Maps + Directions), Expo Notifications, Mercado Pago Pix (sandbox), Resend (SMTP) |
+| Terceiros | OpenRouteService (distância da rota, ADR-010), Expo Notifications, Mercado Pago Pix (sandbox), Resend (SMTP) |
 
 **Não há servidor Node.js/Express** (ADR-009). O backend é o projeto Supabase.
 
@@ -90,7 +90,7 @@ campusshare/
 Onde cada coisa vai no backend:
 - **Leitura/escrita simples do próprio usuário** (perfil, veículos, notificações): tabela direta pelo supabase-js, protegida por **RLS**.
 - **Regra de negócio com transação ou que envolve várias tabelas** (publicar, buscar, reservar, cancelar, concluir, avaliar, confirmar pagamento): **função SQL** chamada por `supabase.rpc()`. As tabelas envolvidas não aceitam INSERT/UPDATE direto do app.
-- **Precisa de segredo ou serviço externo** (Mercado Pago, Directions, Expo Push, webhook): **Edge Function**, que valida a entrada com Zod e chama as funções SQL.
+- **Precisa de segredo ou serviço externo** (Mercado Pago, OpenRouteService, Expo Push, webhook): **Edge Function**, que valida a entrada com Zod e chama as funções SQL.
 - Cada módulo (auth, veiculos, caronas, reservas, pagamentos, notificacoes, avaliacoes) é dono das próprias tabelas; outro módulo usa as **funções** dele, não escreve nas tabelas dele.
 
 ## Comandos úteis

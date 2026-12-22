@@ -72,6 +72,22 @@ Cadastrados em GitHub → Settings → Secrets and variables → Actions → *Re
 - A chave do Resend (`RESEND_API_KEY`) **não** vai para o GitHub: o `supabase config push` (Auth/SMTP) continua manual, rodado da máquina do Gustavo.
 - Segredos das Edge Functions (`supabase secrets set`) também ficam fora do workflow: o Gustavo cadastra à mão. `CORS_ORIGENS_PERMITIDAS` o app nativo não usa; se um cliente web precisar dela: `supabase secrets set CORS_ORIGENS_PERMITIDAS=https://<origem> --project-ref cofhvybajjzczrbojttv`.
 
+### OpenRouteService (Edge Functions `sugestao-preco` e `publicar-carona`, T26)
+
+| Variável | Valor | Local | Remoto |
+|---|---|---|---|
+| `OPENROUTESERVICE_API_KEY` | Chave do plano gratuito (Standard) do OpenRouteService: criar conta em `openrouteservice.org` → Dashboard → *Request a token* (ADR-010) | `supabase/functions/.env` (fora do git) | `supabase secrets set OPENROUTESERVICE_API_KEY=... --project-ref cofhvybajjzczrbojttv` (Gustavo, **antes** da release da T26) |
+
+- A chave só existe no servidor (`_shared/rota.ts`), enviada no header `Authorization` para
+  `api.heigit.org/openrouteservice` (o endereço antigo, `api.openrouteservice.org`, foi descontinuado). Nunca no app, em log, commit, relatório ou mensagem: o log da rota registra
+  só o motivo da falha e o status HTTP.
+- Sem a chave (ou com o serviço fora), nada quebra: a sugestão responde `ROTA_INDISPONIVEL` e a carona é
+  publicada sem teto (RN12).
+- A distância usada no teto é sempre a calculada no servidor: o app não envia distância, e a
+  `publicar_carona` só é executável pela `service_role` (a Edge Function), com o motorista do JWT validado.
+- Rotacionar: gerar outra chave no dashboard do ORS, atualizar `supabase/functions/.env` e o `secrets set`, e
+  revogar a antiga.
+
 ### Mercado Pago (Edge Functions `reservar-vaga` e `webhook-mercado-pago`, T22 e T23)
 
 | Variável | Valor | Local | Remoto |

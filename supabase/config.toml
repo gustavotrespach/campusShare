@@ -427,6 +427,16 @@ verify_jwt = true
 [functions.webhook-mercado-pago]
 verify_jwt = false
 
+# Sugestão de preço (T26): distância pelo OpenRouteService e custo estimado; só usuário logado, e o
+# veículo tem que ser dele (o motorista vem do JWT validado).
+[functions.sugestao-preco]
+verify_jwt = true
+
+# Publicação de carona (T26): recalcula a distância no servidor e chama publicar_carona com a
+# service_role, passando o motorista do JWT validado (o app não executa mais a função SQL).
+[functions.publicar-carona]
+verify_jwt = true
+
 # ============================================================
 # Projeto remoto (cofhvybajjzczrbojttv, desde a T36; o antigo, yqovnmlrbpkgwzmlnncb, ficou inativo).
 # O CLI aplica este bloco por cima da configuração acima quando o comando roda contra o projeto
